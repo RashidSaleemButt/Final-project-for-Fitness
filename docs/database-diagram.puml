@@ -1,0 +1,283 @@
+@startuml Edusity Database Schema
+
+!define TABLE class
+
+skinparam class {
+    BackgroundColor<<user>> LightBlue
+    BackgroundColor<<course>> LightGreen
+    BackgroundColor<<enrollment>> LightYellow
+    BackgroundColor<<content>> LightCoral
+    BackgroundColor<<blog>> LightPink
+}
+
+title Edusity MongoDB Database Schema
+
+class User <<user>> {
+    **Primary Key**
+    --
+    _id: ObjectId
+    --
+    **User Information**
+    --
+    + fullName: String [required]
+    + email: String [required, unique]
+    + password: String [required, hashed]
+    + role: Enum [user, admin, developer]
+    + isActive: Boolean
+    + lastLogin: Date
+    --
+    **Health Information**
+    --
+    + healthInfo.age: Number
+    + healthInfo.weight: Number
+    + healthInfo.height: Number
+    + healthInfo.medicalConditions: [String]
+    + healthInfo.allergies: [String]
+    + healthInfo.fitnessGoals: [String]
+    + healthInfo.dietaryPreferences: String
+    --
+    **Enrolled Courses**
+    --
+    + enrolledCourses: [Object]
+      - courseId: ObjectId (ref: Course)
+      - enrolledAt: Date
+      - progress: Number
+      - status: String
+    --
+    **Timestamps**
+    --
+    + createdAt: Date
+    + updatedAt: Date
+}
+
+class Course <<course>> {
+    **Primary Key**
+    --
+    _id: ObjectId
+    --
+    **Course Details**
+    --
+    + title: String [required, unique]
+    + slug: String [unique]
+    + description: String [required]
+    + shortDescription: String [required]
+    + category: Enum [required]
+    + level: Enum [required]
+    + image: String [required]
+    + thumbnail: String
+    + tags: [String]
+    --
+    **Duration**
+    --
+    + duration.weeks: Number [required]
+    + duration.hoursPerWeek: Number [required]
+    --
+    **Instructor**
+    --
+    + instructor.name: String [required]
+    + instructor.bio: String
+    + instructor.credentials: [String]
+    + instructor.image: String
+    --
+    **Pricing**
+    --
+    + price.amount: Number [required]
+    + price.currency: String
+    + price.discount: Number
+    --
+    **Course Content**
+    --
+    + syllabus: [Object]
+    + features: [Object]
+    + requirements: [String]
+    + whatYouWillLearn: [String]
+    --
+    **Metadata**
+    --
+    + enrollmentCount: Number
+    + rating.average: Number
+    + rating.count: Number
+    + status: Enum [draft, published, archived]
+    + isActive: Boolean
+    + isFeatured: Boolean
+    + createdBy: ObjectId (ref: User)
+    --
+    **Timestamps**
+    --
+    + createdAt: Date
+    + updatedAt: Date
+}
+
+class Enrollment <<enrollment>> {
+    **Primary Key**
+    --
+    _id: ObjectId
+    --
+    **References**
+    --
+    + user: ObjectId (ref: User) [required]
+    + course: ObjectId (ref: Course) [required]
+    --
+    **Enrollment Details**
+    --
+    + enrollmentDate: Date
+    + status: Enum [active, completed, dropped, paused]
+    + progress: Number [0-100]
+    + completionDate: Date
+    + lastAccessed: Date
+    + notes: String
+    --
+    **Payment Information**
+    --
+    + paymentStatus: Enum [pending, paid, refunded, free]
+    + paymentDetails.amount: Number
+    + paymentDetails.currency: String
+    + paymentDetails.transactionId: String
+    + paymentDetails.paymentMethod: String
+    + paymentDetails.paidAt: Date
+    --
+    **Health Assessment**
+    --
+    + healthAssessment.fitnessLevel: String
+    + healthAssessment.goals: [String]
+    + healthAssessment.medicalHistory: String
+    + healthAssessment.injuryHistory: String
+    + healthAssessment.currentMedications: [String]
+    --
+    **Timestamps**
+    --
+    + createdAt: Date
+    + updatedAt: Date
+}
+
+class WebsiteContent <<content>> {
+    **Primary Key**
+    --
+    _id: ObjectId
+    --
+    **Content Location**
+    --
+    + page: Enum [home, about, courses, blog, contact, programs, footer]
+    + section: String [required]
+    + key: String [required, unique]
+    --
+    **Content Data**
+    --
+    + type: Enum [text, heading, description, button, label, image, link, toggle, config, array]
+    + value: Mixed [required]
+    --
+    **Metadata**
+    --
+    + metadata.label: String
+    + metadata.description: String
+    + metadata.placeholder: String
+    + metadata.category: String
+    --
+    **Configuration**
+    --
+    + isVisible: Boolean
+    + isEditable: Boolean
+    + order: Number
+    + lastModifiedBy: ObjectId (ref: User)
+    --
+    **Timestamps**
+    --
+    + createdAt: Date
+    + updatedAt: Date
+}
+
+class Blog <<blog>> {
+    **Primary Key**
+    --
+    _id: ObjectId
+    --
+    **Blog Content**
+    --
+    + title: String [required]
+    + slug: String [unique]
+    + excerpt: String [required]
+    + content: String [required]
+    + featuredImage: String [required]
+    + category: Enum [required]
+    + tags: [String]
+    --
+    **Author**
+    --
+    + author: ObjectId (ref: User) [required]
+    --
+    **Metadata**
+    --
+    + status: Enum [draft, published, archived]
+    + views: Number
+    + isFeatured: Boolean
+    + publishedAt: Date
+    --
+    **Timestamps**
+    --
+    + createdAt: Date
+    + updatedAt: Date
+}
+
+' Relationships
+User "1" --> "0..*" Enrollment : enrolls in
+Course "1" --> "0..*" Enrollment : has
+User "1" --> "0..*" Course : creates/manages
+User "1" --> "0..*" Blog : authors
+User "1" --> "0..*" WebsiteContent : modifies
+
+note right of User
+  **Indexes:**
+  - email (unique)
+  - role
+  
+  **Password Security:**
+  - Hashed with bcrypt
+  - Min length: 6 chars
+  - Must contain: uppercase, 
+    lowercase, number
+end note
+
+note right of Course
+  **Indexes:**
+  - title (unique)
+  - slug (unique)
+  - text search on:
+    title, description, tags
+  
+  **Status:**
+  - Only 'published' visible
+    to regular users
+end note
+
+note right of Enrollment
+  **Unique Constraint:**
+  - (user, course) compound
+  
+  **Auto-updates:**
+  - Updates user.enrolledCourses
+  - Increments course.enrollmentCount
+end note
+
+note right of WebsiteContent
+  **Indexes:**
+  - key (unique)
+  - (page, section)
+  
+  **Purpose:**
+  - Dynamic website configuration
+  - No code deployment needed
+    for content updates
+end note
+
+note right of Blog
+  **Indexes:**
+  - slug (unique)
+  - text search on:
+    title, content, tags
+  
+  **Auto-fields:**
+  - publishedAt set when
+    status changes to 'published'
+end note
+
+@enduml

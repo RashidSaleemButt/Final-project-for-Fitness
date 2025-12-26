@@ -1,0 +1,108 @@
+@startuml Edusity System Architecture
+
+!define RECTANGLE class
+
+skinparam rectangle {
+    BackgroundColor<<frontend>> LightBlue
+    BackgroundColor<<backend>> LightGreen
+    BackgroundColor<<database>> LightYellow
+    BackgroundColor<<external>> LightGray
+}
+
+title Edusity Full-Stack Application - System Architecture
+
+rectangle "Client Browser" <<frontend>> {
+    rectangle "React Application" as React {
+        rectangle "Public Pages" as PublicPages
+        rectangle "Auth Pages" as AuthPages
+        rectangle "User Dashboard" as UserDash
+        rectangle "Admin Panel" as AdminPanel
+    }
+}
+
+rectangle "Backend Server" <<backend>> {
+    rectangle "Express.js API" as Express {
+        rectangle "Authentication\nMiddleware" as AuthMiddleware
+        rectangle "Route Handlers" as Routes {
+            rectangle "Auth Routes" as AuthRoutes
+            rectangle "User Routes" as UserRoutes
+            rectangle "Course Routes" as CourseRoutes
+            rectangle "Enrollment Routes" as EnrollRoutes
+            rectangle "Content Routes" as ContentRoutes
+            rectangle "Blog Routes" as BlogRoutes
+        }
+        rectangle "Controllers" as Controllers {
+            rectangle "Auth Controller" as AuthCtrl
+            rectangle "User Controller" as UserCtrl
+            rectangle "Course Controller" as CourseCtrl
+            rectangle "Enrollment Controller" as EnrollCtrl
+            rectangle "Content Controller" as ContentCtrl
+            rectangle "Blog Controller" as BlogCtrl
+        }
+        rectangle "Business Logic" as Logic
+    }
+}
+
+rectangle "Database Layer" <<database>> {
+    database "MongoDB" as MongoDB {
+        rectangle "Collections" as Collections {
+            rectangle "Users" as Users
+            rectangle "Courses" as Courses
+            rectangle "Enrollments" as Enrolls
+            rectangle "Website Content" as Content
+            rectangle "Blogs" as Blogs
+        }
+    }
+}
+
+rectangle "Security Layer" <<external>> {
+    rectangle "JWT Authentication" as JWT
+    rectangle "bcrypt Password Hashing" as Bcrypt
+    rectangle "CORS Protection" as CORS
+}
+
+' Connections
+React --> Express : "HTTPS/REST API"
+Express --> AuthMiddleware : "Validates Requests"
+AuthMiddleware --> Routes : "Authorized Requests"
+Routes --> Controllers : "Route to Controller"
+Controllers --> Logic : "Business Logic"
+Logic --> MongoDB : "Mongoose ODM"
+AuthMiddleware --> JWT : "Token Verification"
+AuthCtrl --> Bcrypt : "Password Hashing"
+Express --> CORS : "Cross-Origin Requests"
+
+PublicPages --> AuthRoutes : "Login/Register"
+AuthPages --> AuthRoutes : "Authentication"
+UserDash --> EnrollRoutes : "My Enrollments"
+AdminPanel --> UserRoutes : "User Management"
+AdminPanel --> CourseRoutes : "Course Management"
+AdminPanel --> ContentRoutes : "Content Management"
+
+note right of React
+  Frontend built with:
+  - React 19
+  - React Router
+  - Axios
+  - Context API
+end note
+
+note right of Express
+  Backend powered by:
+  - Node.js
+  - Express.js
+  - Mongoose
+  - JWT
+  - bcrypt
+end note
+
+note right of MongoDB
+  NoSQL Database with:
+  - User data & roles
+  - Course information
+  - Enrollment tracking
+  - Dynamic content
+  - Blog posts
+end note
+
+@enduml

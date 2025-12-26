@@ -1,0 +1,220 @@
+@startuml Edusity Authentication Flow
+
+!define ACTOR participant
+!define SYSTEM participant
+!define DATABASE database
+
+skinparam participant {
+    BackgroundColor<<user>> LightBlue
+    BackgroundColor<<frontend>> LightGreen
+    BackgroundColor<<backend>> LightYellow
+    BackgroundColor<<database>> LightCoral
+}
+
+title Edusity Authentication and Authorization Flow
+
+actor "User" as User <<user>>
+ACTOR "React App" as Frontend <<frontend>>
+ACTOR "Express Server" as Backend <<backend>>
+DATABASE "MongoDB" as DB <<database>>
+
+== Registration Flow ==
+
+User -> Frontend : Enter registration details\n(name, email, password)
+activate Frontend
+
+Frontend -> Frontend : Validate form data
+Frontend -> Backend : POST /api/auth/register\n{fullName, email, password}
+activate Backend
+
+Backend -> Backend : Validate input data
+Backend -> DB : Check if email exists
+activate DB
+DB --> Backend : Email availability
+deactivate DB
+
+alt Email already exists
+    Backend --> Frontend : 400 Bad Request\n"User already exists"
+    Frontend --> User : Show error message
+else Email available
+    Backend -> Backend : Hash password with bcrypt\n(10 salt rounds)
+    Backend -> DB : Create new user\nwith role='user'
+    activate DB
+    DB --> Backend : User created
+    deactivate DB
+    
+    Backend -> Backend : Generate JWT token\n(expires in 7 days)
+    Backend --> Frontend : 201 Created\n{token, user}
+    deactivate Backend
+    
+    Frontend -> Frontend : Store token in localStorage
+    Frontend -> Frontend : Store user in localStorage
+    Frontend -> Frontend : Update AuthContext
+    Frontend --> User : Redirect to Dashboard
+    deactivate Frontend
+end
+
+== Login Flow ==
+
+User -> Frontend : Enter credentials\n(email, password)
+activate Frontend
+
+Frontend -> Backend : POST /api/auth/login\n{email, password}
+activate Backend
+
+Backend -> DB : Find user by email\n(include password field)
+activate DB
+DB --> Backend : User data with hashed password
+deactivate DB
+
+alt User not found
+    Backend --> Frontend : 401 Unauthorized\n"Invalid credentials"
+    Frontend --> User : Show error message
+else User found
+    Backend -> Backend : Compare passwords\nusing bcrypt.compare()
+    
+    alt Password incorrect
+        Backend --> Frontend : 401 Unauthorized\n"Invalid credentials"
+        Frontend --> User : Show error message
+    else Password correct
+        Backend -> Backend : Check if user.isActive
+        
+        alt Account deactivated
+            Backend --> Frontend : 401 Unauthorized\n"Account deactivated"
+            Frontend --> User : Show error message
+        else Account active
+            Backend -> DB : Update lastLogin timestamp
+            activate DB
+            DB --> Backend : Updated
+            deactivate DB
+            
+            Backend -> Backend : Generate JWT token
+            Backend --> Frontend : 200 OK\n{token, user}
+            deactivate Backend
+            
+            Frontend -> Frontend : Store token in localStorage
+            Frontend -> Frontend : Store user data
+            Frontend -> Frontend : Update AuthContext
+            Frontend --> User : Redirect to Dashboard
+            deactivate Frontend
+        end
+    end
+end
+
+== Protected Route Access ==
+
+User -> Frontend : Navigate to protected route
+activate Frontend
+
+Frontend -> Frontend : Check AuthContext
+Frontend -> Frontend : Retrieve token from localStorage
+
+alt No token found
+    Frontend --> User : Redirect to /login
+    deactivate Frontend
+else Token exists
+    Frontend -> Backend : GET /api/courses\nAuthorization: Bearer {token}
+    activate Backend
+    
+    Backend -> Backend : Extract token from header
+    Backend -> Backend : Verify JWT token\nwith secret key
+    
+    alt Token invalid or expired
+        Backend --> Frontend : 401 Unauthorized\n"Invalid or expired token"
+        Frontend -> Frontend : Clear localStorage
+        Frontend --> User : Redirect to /login
+        deactivate Frontend
+    else Token valid
+        Backend -> Backend : Decode token to get user ID
+        Backend -> DB : Find user by ID
+        activate DB
+        DB --> Backend : User data
+        deactivate DB
+        
+        Backend -> Backend : Check user.isActive
+        
+        alt User inactive
+            Backend --> Frontend : 401 Unauthorized\n"Account deactivated"
+            Frontend --> User : Show error message
+        else User active
+            Backend -> Backend : Attach user to request
+            Backend -> Backend : Process request
+            Backend --> Frontend : 200 OK\n{data}
+            deactivate Backend
+            Frontend --> User : Display content
+            deactivate Frontend
+        end
+    end
+end
+
+== Role-Based Authorization (Admin/Developer) ==
+
+User -> Frontend : Access admin panel
+activate Frontend
+
+Frontend -> Frontend : Check user role in AuthContext
+
+alt Role is 'user'
+    Frontend --> User : Redirect to /unauthorized
+    deactivate Frontend
+else Role is 'admin' or 'developer'
+    Frontend -> Backend : GET /api/users\nAuthorization: Bearer {token}
+    activate Backend
+    
+    Backend -> Backend : Verify JWT token
+    Backend -> Backend : Extract user from token
+    Backend -> Backend : Check user.role
+    
+    alt Role not authorized
+        Backend --> Frontend : 403 Forbidden\n"Not authorized"
+        Frontend --> User : Show error message
+        deactivate Frontend
+    else Role authorized
+        Backend -> DB : Fetch users data
+        activate DB
+        DB --> Backend : Users list
+        deactivate DB
+        
+        Backend --> Frontend : 200 OK\n{users}
+        deactivate Backend
+        Frontend --> User : Display admin panel
+        deactivate Frontend
+    end
+end
+
+== Logout Flow ==
+
+User -> Frontend : Click logout
+activate Frontend
+
+Frontend -> Backend : POST /api/auth/logout\nAuthorization: Bearer {token}
+activate Backend
+
+Backend --> Frontend : 200 OK\n"Logged out successfully"
+deactivate Backend
+
+Frontend -> Frontend : Remove token from localStorage
+Frontend -> Frontend : Remove user from localStorage
+Frontend -> Frontend : Clear AuthContext
+Frontend --> User : Redirect to home page
+deactivate Frontend
+
+== Token Refresh Strategy ==
+
+note over Frontend, Backend
+  **Token Management:**
+  - JWT tokens expire after 7 days
+  - On 401 response, user is redirected to login
+  - Tokens are validated on every protected API call
+  - No automatic token refresh (explicit re-login required)
+  
+  **Security Measures:**
+  - Passwords hashed with bcrypt (10 rounds)
+  - JWT signed with secure secret key
+  - Tokens stored in localStorage (consider httpOnly cookies for production)
+  - CORS protection enabled
+  - Input validation on all endpoints
+  - Role-based access control (RBAC)
+end note
+
+@enduml
